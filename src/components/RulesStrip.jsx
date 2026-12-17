@@ -44,28 +44,32 @@ const RuleChip = styled.span`
   border: 1px solid ${({ theme }) => theme.borderSubtle};
 `;
 
-export function RulesStrip({ conflictReasons, hintMessage }) {
+export function RulesStrip({ gameType, conflictReasons, hintMessage }) {
   return (
-    <>
-      <FeedbackBanner aria-live="polite">
-        {conflictReasons.length > 0 ? (
-          <AlertPill $type="error">
-            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
-            <span>{conflictReasons[0]}</span>
-          </AlertPill>
-        ) : hintMessage ? (
-          <AlertPill $type="info">
-            <Info size={15} style={{ flexShrink: 0 }} />
-            <span>{hintMessage}</span>
-          </AlertPill>
-        ) : (
-          <RulesRow>
-            <RuleChip>1 👑 per Row &amp; Col</RuleChip>
-            <RuleChip>1 👑 per Color</RuleChip>
-            <RuleChip>No Touching 👑</RuleChip>
-          </RulesRow>
-        )}
-      </FeedbackBanner>
-    </>
+    <FeedbackBanner aria-live="polite">
+      {conflictReasons.length > 0 ? (
+        <AlertPill $type="error">
+          <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+          <span>{conflictReasons[0]}</span>
+        </AlertPill>
+      ) : hintMessage ? (
+        <AlertPill $type="info">
+          <Info size={15} style={{ flexShrink: 0 }} />
+          <span>{hintMessage}</span>
+        </AlertPill>
+      ) : gameType === 'crowngrid' ? (
+        <RulesRow>
+          <RuleChip>1 👑 per Row &amp; Col</RuleChip>
+          <RuleChip>1 👑 per Color</RuleChip>
+          <RuleChip>No Touching 👑</RuleChip>
+        </RulesRow>
+      ) : (
+        <RulesRow>
+          <RuleChip>Connect 1 → End in Order</RuleChip>
+          <RuleChip>Visit Every Cell</RuleChip>
+          <RuleChip>Drag or Tap to Backtrack</RuleChip>
+        </RulesRow>
+      )}
+    </FeedbackBanner>
   );
 }

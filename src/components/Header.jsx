@@ -108,6 +108,7 @@ const HideOnMobile = styled.span`
 `;
 
 export function Header({
+  gameType,
   themeMode,
   onToggleTheme,
   onOpenArchive,
@@ -116,25 +117,41 @@ export function Header({
   onGoDaily,
   isDailyMode,
 }) {
+  const title = gameType === 'crowngrid' ? 'CrownGrid' : 'PathLink';
+
   return (
     <HeaderWrap>
       <HeaderInner>
         <Brand onClick={onGoDaily} title="Jump to Today's Daily Puzzle">
           <LogoMark aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M3 18L2 8L7.5 12L12 5L16.5 12L22 8L21 18H3Z"
-                fill="#FDE68A"
-                stroke="#FFFFFF"
-                strokeWidth="1.6"
-                strokeLinejoin="round"
-              />
-              <rect x="4" y="19.5" width="16" height="2" rx="1" fill="#FDE68A" />
-            </svg>
+            {gameType === 'crowngrid' ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M3 18L2 8L7.5 12L12 5L16.5 12L22 8L21 18H3Z"
+                  fill="#FDE68A"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <rect x="4" y="19.5" width="16" height="2" rx="1" fill="#FDE68A" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M6 18V7H13V17H18V6"
+                  stroke="#FDE68A"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="6" cy="18" r="2.3" fill="#FFFFFF" />
+                <circle cx="18" cy="6" r="2.3" fill="#FFFFFF" />
+              </svg>
+            )}
           </LogoMark>
           <TitleGroup>
-            <BrandTitle>CrownGrid</BrandTitle>
-            <BrandSub>Daily Logic</BrandSub>
+            <BrandTitle>{title}</BrandTitle>
+            <BrandSub>Bluestock Daily</BrandSub>
           </TitleGroup>
         </Brand>
 
@@ -142,8 +159,8 @@ export function Header({
           <IconBtn
             onClick={onOpenArchive}
             $active={!isDailyMode}
-            aria-label="Browse all 120 puzzles"
-            title="Puzzle Archive (120 levels)"
+            aria-label="Browse puzzle levels"
+            title="Puzzle Archive"
           >
             <Grid size={17} />
             <HideOnMobile>Levels</HideOnMobile>

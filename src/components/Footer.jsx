@@ -21,8 +21,8 @@ export function Footer() {
   return (
     <FooterWrap>
       <FooterLine>
-        <strong>CrownGrid</strong> · 120 Unique Daily Logic Configurations · Built with React.js &amp;
-        Styled Components
+        <strong>CrownGrid &amp; PathLink</strong> · 220 Unique Daily Logic Configurations · Built
+        with React.js &amp; Styled Components
       </FooterLine>
       <FooterLine>Bluestock Fintech SDE Internship Capstone Project</FooterLine>
     </FooterWrap>

@@ -90,6 +90,7 @@ const CheckBadge = styled.span`
 const DIFFICULTIES = ['All', 'Easy', 'Medium', 'Hard', 'Expert'];
 
 export default function ArchiveModal({
+  gameType,
   puzzles,
   currentPuzzleId,
   dailyNumber,
@@ -100,6 +101,7 @@ export default function ArchiveModal({
   onClose,
 }) {
   const [filter, setFilter] = useState('All');
+  const gameTitle = gameType === 'crowngrid' ? 'CrownGrid' : 'PathLink';
 
   const filtered = useMemo(() => {
     if (filter === 'All') return puzzles;
@@ -109,11 +111,15 @@ export default function ArchiveModal({
   const solvedCount = Object.keys(solvedRecords).length;
 
   return (
-    <ModalShell title={`Puzzle Archive (${solvedCount}/${puzzles.length} Solved)`} maxWidth="540px" onClose={onClose}>
+    <ModalShell
+      title={`${gameTitle} Archive (${solvedCount}/${puzzles.length} Solved)`}
+      maxWidth="540px"
+      onClose={onClose}
+    >
       <DailyBanner type="button" onClick={onSelectDaily}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <Calendar size={17} />
-          Today&apos;s Daily Challenge (#{dailyNumber})
+          Today&apos;s {gameTitle} Daily (#{dailyNumber})
         </span>
         <span>{solvedRecords[dailyPuzzleId] ? 'Completed ✓' : 'Play →'}</span>
       </DailyBanner>

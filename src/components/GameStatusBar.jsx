@@ -1,5 +1,5 @@
 import styled from 'styled-components';
-import { Calendar, CheckCircle2, Clock, Crown, Sparkles } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Crown, Route, Sparkles } from 'lucide-react';
 import { formatTime } from '../engine/puzzleLogic';
 import { breakpoints } from '../styles/theme';
 
@@ -111,12 +111,27 @@ const AutoXToggle = styled.button`
   }
 `;
 
+const TargetPill = styled.span`
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: ${({ theme }) => theme.accentSoft};
+  color: ${({ theme }) => theme.accent};
+`;
+
 export function GameStatusBar({
+  gameType,
   puzzle,
   isDailyMode,
   dailyNumber,
   elapsedSeconds,
   crownsCount,
+  visitedCount,
+  totalCells,
+  nextCheckpoint,
   isAlreadySolved,
   autoX,
   onToggleAutoX,
@@ -146,22 +161,41 @@ export function GameStatusBar({
           <strong>{formatTime(elapsedSeconds)}</strong>
         </MetricItem>
 
-        <MetricItem title="Crowns placed">
-          <Crown size={15} />
-          <strong>
-            {crownsCount}/{puzzle.size}
-          </strong>
-        </MetricItem>
+        {gameType === 'crowngrid' ? (
+          <>
+            <MetricItem title="Crowns placed">
+              <Crown size={15} />
+              <strong>
+                {crownsCount}/{puzzle.size}
+              </strong>
+            </MetricItem>
 
-        <AutoXToggle
-          type="button"
-          $enabled={autoX}
-          onClick={onToggleAutoX}
-          aria-pressed={autoX}
-          title="Automatically mark invalid cells with X when placing a crown"
-        >
-          Auto-X {autoX ? 'ON' : 'OFF'}
-        </AutoXToggle>
+            <AutoXToggle
+              type="button"
+              $enabled={autoX}
+              onClick={onToggleAutoX}
+              aria-pressed={autoX}
+              title="Automatically mark invalid cells with X when placing a crown"
+            >
+              Auto-X {autoX ? 'ON' : 'OFF'}
+            </AutoXToggle>
+          </>
+        ) : (
+          <>
+            <MetricItem title="Cells connected">
+              <Route size={15} />
+              <strong>
+                {visitedCount}/{totalCells}
+              </strong>
+            </MetricItem>
+
+            <TargetPill>
+              {nextCheckpoint > puzzle.checkpoints.length
+                ? 'Path Complete'
+                : `Next: #${nextCheckpoint}`}
+            </TargetPill>
+          </>
+        )}
       </MetricsRow>
     </Bar>
   );

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { ThemeProvider } from 'styled-components';
+import { Crown, Route } from 'lucide-react';
 import { PUZZLES } from './data/puzzles';
+import { PATHLINK_PUZZLES } from './data/pathlinkPuzzles';
 import {
   CELL_STATE,
   evaluateBoard,
@@ -8,12 +10,14 @@ import {
   getDailyPuzzleMeta,
   getSmartHint,
 } from './engine/puzzleLogic';
+import { evaluatePath, getPathHint } from './engine/pathlinkLogic';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { darkTheme, lightTheme, breakpoints } from './styles/theme';
 import { GlobalStyles } from './styles/GlobalStyles';
 import { Header } from './components/Header';
 import { GameStatusBar } from './components/GameStatusBar';
 import { PuzzleBoard } from './components/PuzzleBoard';
+import { PathLinkBoard } from './components/PathLinkBoard';
 import { ControlBar } from './components/ControlBar';
 import { RulesStrip } from './components/RulesStrip';
 import { Footer } from './components/Footer';
@@ -35,48 +39,104 @@ const MainContent = styled.main`
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 1rem 1rem 0.5rem;
+  padding: 0.85rem 1rem 0.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.72rem;
 
   @media (min-width: ${breakpoints.md}) {
-    padding: 1.5rem 1.25rem 1rem;
-    gap: 0.9rem;
+    padding: 1.25rem 1.25rem 1rem;
+    gap: 0.85rem;
   }
 `;
 
-function createEmptyBoard(size) {
+const GameSwitcher = styled.div`
+  width: 100%;
+  max-width: 460px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.28rem;
+  border-radius: 14px;
+  background: ${({ theme }) => theme.surfaceMuted};
+  border: 1px solid ${({ theme }) => theme.borderSubtle};
+`;
+
+const GameTab = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background: ${({ theme, $active }) => ($active ? theme.surfaceElevated : 'transparent')};
+  color: ${({ theme, $active }) => ($active ? theme.textPrimary : theme.textSecondary)};
+  box-shadow: ${({ theme, $active }) => ($active ? theme.shadowSm : 'none')};
+  transition: all 0.15s ease;
+
+  &:hover {
+    color: ${({ theme }) => theme.textPrimary};
+  }
+`;
+
+function createEmptyCrownBoard(size) {
   return new Array(size * size).fill(CELL_STATE.EMPTY);
 }
 
 export default function App() {
   const [themeMode, setThemeMode] = useLocalStorage('cg_theme', 'light');
   const [autoX, setAutoX] = useLocalStorage('cg_auto_x', true);
-  const [solvedRecords, setSolvedRecords] = useLocalStorage('cg_solved', {});
-  const [stats, setStats] = useLocalStorage('cg_stats', {
+  const [gameType, setGameType] = useLocalStorage('cg_active_game', 'crowngrid');
+
+  const [crownSolved, setCrownSolved] = useLocalStorage('cg_solved', {});
+  const [crownStats, setCrownStats] = useLocalStorage('cg_stats', {
     currentStreak: 0,
     bestStreak: 0,
     lastDailyDate: null,
   });
 
-  const dailyMeta = useMemo(() => getDailyPuzzleMeta(PUZZLES.length), []);
-  const dailyPuzzle = PUZZLES[dailyMeta.puzzleIndex];
+  const [pathSolved, setPathSolved] = useLocalStorage('pl_solved', {});
+  const [pathStats, setPathStats] = useLocalStorage('pl_stats', {
+    currentStreak: 0,
+    bestStreak: 0,
+    lastDailyDate: null,
+  });
+
+  const activePuzzles = gameType === 'crowngrid' ? PUZZLES : PATHLINK_PUZZLES;
+  const solvedRecords = gameType === 'crowngrid' ? crownSolved : pathSolved;
+  const setSolvedRecords = gameType === 'crowngrid' ? setCrownSolved : setPathSolved;
+  const stats = gameType === 'crowngrid' ? crownStats : pathStats;
+  const setStats = gameType === 'crowngrid' ? setCrownStats : setPathStats;
+
+  const dailyMeta = useMemo(
+    () => getDailyPuzzleMeta(activePuzzles.length),
+    [activePuzzles.length]
+  );
+  const dailyPuzzle = activePuzzles[dailyMeta.puzzleIndex];
 
   const [activePuzzleId, setActivePuzzleId] = useState(dailyPuzzle.id);
   const [isDailyMode, setIsDailyMode] = useState(true);
 
   const activePuzzle = useMemo(
-    () => PUZZLES.find((p) => p.id === activePuzzleId) || dailyPuzzle,
-    [activePuzzleId, dailyPuzzle]
+    () => activePuzzles.find((p) => p.id === activePuzzleId) || dailyPuzzle,
+    [activePuzzleId, activePuzzles, dailyPuzzle]
   );
 
-  const [board, setBoard] = useState(() => createEmptyBoard(activePuzzle.size));
+  // CrownGrid state
+  const [board, setBoard] = useState(() => createEmptyCrownBoard(activePuzzle.size));
+  // PathLink state (starts at checkpoint 1)
+  const [path, setPath] = useState(() =>
+    gameType === 'pathlink' ? [activePuzzle.checkpoints[0]] : []
+  );
+
   const [history, setHistory] = useState([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [hintMessage, setHintMessage] = useState('');
+  const [blockedReason, setBlockedReason] = useState('');
   const [hintedIdx, setHintedIdx] = useState(null);
   const [isVictoryOpen, setIsVictoryOpen] = useState(false);
   const [activeModal, setActiveModal] = useState(null); // 'archive' | 'stats' | 'help' | null
@@ -85,22 +145,52 @@ export default function App() {
   const dragSnapshotRef = useRef(null);
   const dragChangedRef = useRef(false);
 
-  const evaluation = useMemo(() => evaluateBoard(activePuzzle, board), [activePuzzle, board]);
+  const crownEval = useMemo(
+    () => (gameType === 'crowngrid' ? evaluateBoard(activePuzzle, board) : null),
+    [activePuzzle, board, gameType]
+  );
+  const pathEval = useMemo(
+    () => (gameType === 'pathlink' ? evaluatePath(activePuzzle, path) : null),
+    [activePuzzle, gameType, path]
+  );
 
-  const loadPuzzle = useCallback((puzzleId, dailyFlag = false) => {
-    const target = PUZZLES.find((p) => p.id === puzzleId) || PUZZLES[0];
-    setActivePuzzleId(target.id);
-    setIsDailyMode(dailyFlag);
-    setBoard(createEmptyBoard(target.size));
-    setHistory([]);
-    setElapsedSeconds(0);
-    setHintsUsed(0);
-    setHintMessage('');
-    setHintedIdx(null);
-    setHasCompletedCurrentRun(false);
-    setIsVictoryOpen(false);
-    setActiveModal(null);
-  }, []);
+  const loadPuzzle = useCallback(
+    (puzzleId, dailyFlag = false, nextGameType = gameType) => {
+      const pool = nextGameType === 'crowngrid' ? PUZZLES : PATHLINK_PUZZLES;
+      const target = pool.find((p) => p.id === puzzleId) || pool[0];
+      setActivePuzzleId(target.id);
+      setIsDailyMode(dailyFlag);
+      if (nextGameType === 'crowngrid') {
+        setBoard(createEmptyCrownBoard(target.size));
+        setPath([]);
+      } else {
+        setPath([target.checkpoints[0]]);
+        setBoard([]);
+      }
+      setHistory([]);
+      setElapsedSeconds(0);
+      setHintsUsed(0);
+      setHintMessage('');
+      setBlockedReason('');
+      setHintedIdx(null);
+      setHasCompletedCurrentRun(false);
+      setIsVictoryOpen(false);
+      setActiveModal(null);
+    },
+    [gameType]
+  );
+
+  const handleSwitchGame = useCallback(
+    (nextType) => {
+      if (nextType === gameType) return;
+      setGameType(nextType);
+      const pool = nextType === 'crowngrid' ? PUZZLES : PATHLINK_PUZZLES;
+      const meta = getDailyPuzzleMeta(pool.length);
+      const nextDaily = pool[meta.puzzleIndex];
+      loadPuzzle(nextDaily.id, true, nextType);
+    },
+    [gameType, loadPuzzle, setGameType]
+  );
 
   // Game timer (pauses when solved or modal open)
   useEffect(() => {
@@ -111,14 +201,12 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [hasCompletedCurrentRun, isVictoryOpen, activeModal]);
 
-  const handleVictoryIfSolved = useCallback(
-    (nextBoard, nextHintsUsed) => {
+  const recordVictory = useCallback(
+    (nextHintsUsed) => {
       if (hasCompletedCurrentRun) return;
-      const result = evaluateBoard(activePuzzle, nextBoard);
-      if (!result.isSolved) return;
-
       setHasCompletedCurrentRun(true);
       setHintMessage('');
+      setBlockedReason('');
 
       setSolvedRecords((prev) => {
         const existing = prev[activePuzzle.id];
@@ -151,7 +239,7 @@ export default function App() {
       }, 280);
     },
     [
-      activePuzzle,
+      activePuzzle.id,
       dailyMeta.dateKey,
       elapsedSeconds,
       hasCompletedCurrentRun,
@@ -161,38 +249,38 @@ export default function App() {
     ]
   );
 
-  const commitBoardUpdate = useCallback(
+  // CrownGrid handlers
+  const commitCrownBoardUpdate = useCallback(
     (nextBoard, previousBoardSnapshot) => {
       setHistory((prev) => [...prev.slice(-49), previousBoardSnapshot]);
       setBoard(nextBoard);
       setHintedIdx(null);
       setHintMessage('');
-      handleVictoryIfSolved(nextBoard, hintsUsed);
+      if (evaluateBoard(activePuzzle, nextBoard).isSolved) {
+        recordVictory(hintsUsed);
+      }
     },
-    [handleVictoryIfSolved, hintsUsed]
+    [activePuzzle, hintsUsed, recordVictory]
   );
 
   const handleCycleCell = useCallback(
     (idx) => {
       if (hasCompletedCurrentRun) return;
       const prevSnapshot = [...board];
-      const current = board[idx];
-      const next = (current + 1) % 3; // EMPTY -> MARKED_X -> CROWN -> EMPTY
+      const next = (board[idx] + 1) % 3;
       const updated = [...board];
       updated[idx] = next;
 
       if (next === CELL_STATE.CROWN && autoX) {
         const row = Math.floor(idx / activePuzzle.size);
         const col = idx % activePuzzle.size;
-        const xIndices = getAutoXIndices(activePuzzle, updated, row, col);
-        for (const xIdx of xIndices) {
+        for (const xIdx of getAutoXIndices(activePuzzle, updated, row, col)) {
           updated[xIdx] = CELL_STATE.MARKED_X;
         }
       }
-
-      commitBoardUpdate(updated, prevSnapshot);
+      commitCrownBoardUpdate(updated, prevSnapshot);
     },
-    [activePuzzle, autoX, board, commitBoardUpdate, hasCompletedCurrentRun]
+    [activePuzzle, autoX, board, commitCrownBoardUpdate, hasCompletedCurrentRun]
   );
 
   const handleDirectCrown = useCallback(
@@ -206,15 +294,13 @@ export default function App() {
       if (placingCrown && autoX) {
         const row = Math.floor(idx / activePuzzle.size);
         const col = idx % activePuzzle.size;
-        const xIndices = getAutoXIndices(activePuzzle, updated, row, col);
-        for (const xIdx of xIndices) {
+        for (const xIdx of getAutoXIndices(activePuzzle, updated, row, col)) {
           updated[xIdx] = CELL_STATE.MARKED_X;
         }
       }
-
-      commitBoardUpdate(updated, prevSnapshot);
+      commitCrownBoardUpdate(updated, prevSnapshot);
     },
-    [activePuzzle, autoX, board, commitBoardUpdate, hasCompletedCurrentRun]
+    [activePuzzle, autoX, board, commitCrownBoardUpdate, hasCompletedCurrentRun]
   );
 
   const handleStartDragSession = useCallback(
@@ -251,65 +337,122 @@ export default function App() {
     dragChangedRef.current = false;
   }, []);
 
+  // PathLink handler
+  const handlePathChange = useCallback(
+    (nextPath, dragStartSnapshot, finalizeHistory) => {
+      setPath(nextPath);
+      setHintMessage('');
+      if (finalizeHistory && dragStartSnapshot) {
+        const changed =
+          nextPath.length !== dragStartSnapshot.length ||
+          nextPath.some((v, i) => v !== dragStartSnapshot[i]);
+        if (changed) {
+          setHistory((prev) => [...prev.slice(-49), dragStartSnapshot]);
+        }
+      }
+      if (evaluatePath(activePuzzle, nextPath).isSolved) {
+        recordVictory(hintsUsed);
+      }
+    },
+    [activePuzzle, hintsUsed, recordVictory]
+  );
+
   const handleUndo = useCallback(() => {
     if (history.length === 0 || hasCompletedCurrentRun) return;
     const previous = history[history.length - 1];
     setHistory((prev) => prev.slice(0, -1));
-    setBoard(previous);
-    setHintedIdx(null);
+    if (gameType === 'crowngrid') {
+      setBoard(previous);
+      setHintedIdx(null);
+    } else {
+      setPath(previous);
+      setBlockedReason('');
+    }
     setHintMessage('');
-  }, [history, hasCompletedCurrentRun]);
+  }, [gameType, history, hasCompletedCurrentRun]);
 
   const handleReset = useCallback(() => {
     if (hasCompletedCurrentRun) return;
-    const hasProgress = board.some((cell) => cell !== CELL_STATE.EMPTY);
-    if (!hasProgress) return;
-    commitBoardUpdate(createEmptyBoard(activePuzzle.size), [...board]);
-  }, [activePuzzle.size, board, commitBoardUpdate, hasCompletedCurrentRun]);
+    if (gameType === 'crowngrid') {
+      const hasProgress = board.some((cell) => cell !== CELL_STATE.EMPTY);
+      if (!hasProgress) return;
+      commitCrownBoardUpdate(createEmptyCrownBoard(activePuzzle.size), [...board]);
+    } else {
+      if (path.length <= 1) return;
+      const prevSnap = [...path];
+      setHistory((prev) => [...prev.slice(-49), prevSnap]);
+      setPath([activePuzzle.checkpoints[0]]);
+      setBlockedReason('');
+      setHintMessage('');
+    }
+  }, [activePuzzle, board, commitCrownBoardUpdate, gameType, hasCompletedCurrentRun, path]);
 
   const handleHint = useCallback(() => {
     if (hasCompletedCurrentRun) return;
-    const hint = getSmartHint(activePuzzle, board);
-    if (!hint) return;
+    if (gameType === 'crowngrid') {
+      const hint = getSmartHint(activePuzzle, board);
+      if (!hint) return;
 
-    const prevSnapshot = [...board];
-    const updated = [...board];
-
-    if (hint.type === 'remove') {
-      updated[hint.idx] = CELL_STATE.MARKED_X;
-    } else {
-      updated[hint.idx] = CELL_STATE.CROWN;
-      if (autoX) {
-        const xIndices = getAutoXIndices(activePuzzle, updated, hint.row, hint.col);
-        for (const xIdx of xIndices) {
-          updated[xIdx] = CELL_STATE.MARKED_X;
+      const prevSnapshot = [...board];
+      const updated = [...board];
+      if (hint.type === 'remove') {
+        updated[hint.idx] = CELL_STATE.MARKED_X;
+      } else {
+        updated[hint.idx] = CELL_STATE.CROWN;
+        if (autoX) {
+          for (const xIdx of getAutoXIndices(activePuzzle, updated, hint.row, hint.col)) {
+            updated[xIdx] = CELL_STATE.MARKED_X;
+          }
         }
       }
+      const nextHints = hintsUsed + 1;
+      setHistory((prev) => [...prev.slice(-49), prevSnapshot]);
+      setBoard(updated);
+      setHintsUsed(nextHints);
+      setHintedIdx(hint.idx);
+      setHintMessage(hint.message);
+      if (evaluateBoard(activePuzzle, updated).isSolved) {
+        recordVictory(nextHints);
+      }
+    } else {
+      const hint = getPathHint(activePuzzle, path);
+      const prevSnap = [...path];
+      const nextHints = hintsUsed + 1;
+      setHistory((prev) => [...prev.slice(-49), prevSnap]);
+      setPath(hint.nextPath);
+      setHintsUsed(nextHints);
+      setBlockedReason('');
+      setHintMessage(hint.message);
+      if (evaluatePath(activePuzzle, hint.nextPath).isSolved) {
+        recordVictory(nextHints);
+      }
     }
-
-    const nextHints = hintsUsed + 1;
-    setHistory((prev) => [...prev.slice(-49), prevSnapshot]);
-    setBoard(updated);
-    setHintsUsed(nextHints);
-    setHintedIdx(hint.idx);
-    setHintMessage(hint.message);
-    handleVictoryIfSolved(updated, nextHints);
-  }, [activePuzzle, autoX, board, handleVictoryIfSolved, hasCompletedCurrentRun, hintsUsed]);
+  }, [activePuzzle, autoX, board, gameType, hasCompletedCurrentRun, hintsUsed, path, recordVictory]);
 
   const handleNextPuzzle = useCallback(() => {
-    const idx = PUZZLES.findIndex((p) => p.id === activePuzzle.id);
-    const nextPuzzle = PUZZLES[(idx + 1) % PUZZLES.length];
+    const idx = activePuzzles.findIndex((p) => p.id === activePuzzle.id);
+    const nextPuzzle = activePuzzles[(idx + 1) % activePuzzles.length];
     loadPuzzle(nextPuzzle.id, nextPuzzle.id === dailyPuzzle.id);
-  }, [activePuzzle.id, dailyPuzzle.id, loadPuzzle]);
+  }, [activePuzzle.id, activePuzzles, dailyPuzzle.id, loadPuzzle]);
 
   const currentTheme = themeMode === 'light' ? lightTheme : darkTheme;
-  const canReset = board.some((cell) => cell !== CELL_STATE.EMPTY);
+  const canReset =
+    gameType === 'crowngrid'
+      ? board.some((cell) => cell !== CELL_STATE.EMPTY)
+      : path.length > 1;
+  const conflictReasons =
+    gameType === 'crowngrid'
+      ? crownEval?.conflictReasons || []
+      : blockedReason
+      ? [blockedReason]
+      : [];
 
   return (
     <ThemeProvider theme={currentTheme}>
       <GlobalStyles />
       <PageShell>
         <Header
+          gameType={gameType}
           themeMode={themeMode}
           onToggleTheme={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
           onOpenArchive={() => setActiveModal('archive')}
@@ -320,29 +463,67 @@ export default function App() {
         />
 
         <MainContent>
+          <GameSwitcher role="tablist" aria-label="Choose puzzle game">
+            <GameTab
+              type="button"
+              role="tab"
+              aria-selected={gameType === 'crowngrid'}
+              $active={gameType === 'crowngrid'}
+              onClick={() => handleSwitchGame('crowngrid')}
+            >
+              <Crown size={15} />
+              <span>CrownGrid (120)</span>
+            </GameTab>
+            <GameTab
+              type="button"
+              role="tab"
+              aria-selected={gameType === 'pathlink'}
+              $active={gameType === 'pathlink'}
+              onClick={() => handleSwitchGame('pathlink')}
+            >
+              <Route size={15} />
+              <span>PathLink (100)</span>
+            </GameTab>
+          </GameSwitcher>
+
           <GameStatusBar
+            gameType={gameType}
             puzzle={activePuzzle}
             isDailyMode={isDailyMode}
             dailyNumber={dailyMeta.dailyNumber}
             elapsedSeconds={elapsedSeconds}
-            crownsCount={evaluation.crownsCount}
+            crownsCount={crownEval?.crownsCount || 0}
+            visitedCount={pathEval?.visitedCount || 1}
+            totalCells={pathEval?.totalCells || activePuzzle.size * activePuzzle.size}
+            nextCheckpoint={pathEval?.nextCheckpoint || 2}
             isAlreadySolved={Boolean(solvedRecords[activePuzzle.id])}
             autoX={autoX}
             onToggleAutoX={() => setAutoX((v) => !v)}
           />
 
-          <PuzzleBoard
-            puzzle={activePuzzle}
-            board={board}
-            conflicts={evaluation.conflicts}
-            hintedIdx={hintedIdx}
-            isSolved={hasCompletedCurrentRun}
-            onCycleCell={handleCycleCell}
-            onDragPaintX={handleDragPaintX}
-            onDirectCrown={handleDirectCrown}
-            onStartDragSession={handleStartDragSession}
-            onEndDragSession={handleEndDragSession}
-          />
+          {gameType === 'crowngrid' ? (
+            <PuzzleBoard
+              puzzle={activePuzzle}
+              board={board}
+              conflicts={crownEval?.conflicts || new Set()}
+              hintedIdx={hintedIdx}
+              isSolved={hasCompletedCurrentRun}
+              onCycleCell={handleCycleCell}
+              onDragPaintX={handleDragPaintX}
+              onDirectCrown={handleDirectCrown}
+              onStartDragSession={handleStartDragSession}
+              onEndDragSession={handleEndDragSession}
+            />
+          ) : (
+            <PathLinkBoard
+              puzzle={activePuzzle}
+              path={path}
+              nextCheckpoint={pathEval?.nextCheckpoint || 2}
+              isSolved={hasCompletedCurrentRun}
+              onPathChange={handlePathChange}
+              onBlockedReason={setBlockedReason}
+            />
+          )}
 
           <ControlBar
             canUndo={history.length > 0}
@@ -354,7 +535,11 @@ export default function App() {
             onNextPuzzle={handleNextPuzzle}
           />
 
-          <RulesStrip conflictReasons={evaluation.conflictReasons} hintMessage={hintMessage} />
+          <RulesStrip
+            gameType={gameType}
+            conflictReasons={conflictReasons}
+            hintMessage={hintMessage}
+          />
         </MainContent>
 
         <Footer />
@@ -363,6 +548,7 @@ export default function App() {
       <Suspense fallback={null}>
         {isVictoryOpen && (
           <VictoryModal
+            gameType={gameType}
             puzzle={activePuzzle}
             isDailyMode={isDailyMode}
             dailyNumber={dailyMeta.dailyNumber}
@@ -376,7 +562,8 @@ export default function App() {
 
         {activeModal === 'archive' && (
           <ArchiveModal
-            puzzles={PUZZLES}
+            gameType={gameType}
+            puzzles={activePuzzles}
             currentPuzzleId={activePuzzle.id}
             dailyNumber={dailyMeta.dailyNumber}
             dailyPuzzleId={dailyPuzzle.id}
@@ -389,14 +576,17 @@ export default function App() {
 
         {activeModal === 'stats' && (
           <StatsModal
-            puzzles={PUZZLES}
+            gameType={gameType}
+            puzzles={activePuzzles}
             solvedRecords={solvedRecords}
             stats={stats}
             onClose={() => setActiveModal(null)}
           />
         )}
 
-        {activeModal === 'help' && <HowToPlayModal onClose={() => setActiveModal(null)} />}
+        {activeModal === 'help' && (
+          <HowToPlayModal initialGameType={gameType} onClose={() => setActiveModal(null)} />
+        )}
       </Suspense>
     </ThemeProvider>
   );

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { ArrowRight, Check, Copy, Flame, Trophy } from 'lucide-react';
 import { buildShareText, formatTime } from '../engine/puzzleLogic';
+import { buildPathShareText } from '../engine/pathlinkLogic';
 import { ModalShell } from './ModalShell';
 
 const celebrate = keyframes`
@@ -116,6 +117,7 @@ const SecondaryBtn = styled.button`
 `;
 
 export default function VictoryModal({
+  gameType,
   puzzle,
   isDailyMode,
   dailyNumber,
@@ -127,9 +129,13 @@ export default function VictoryModal({
 }) {
   const [copied, setCopied] = useState(false);
   const label = isDailyMode ? `Daily #${dailyNumber}` : `#${puzzle.id}`;
+  const gameTitle = gameType === 'crowngrid' ? 'CrownGrid' : 'PathLink';
 
   const handleShare = async () => {
-    const text = buildShareText(puzzle, elapsedSeconds, hintsUsed, label);
+    const text =
+      gameType === 'crowngrid'
+        ? buildShareText(puzzle, elapsedSeconds, hintsUsed, label)
+        : buildPathShareText(puzzle, elapsedSeconds, hintsUsed, label);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -140,14 +146,14 @@ export default function VictoryModal({
   };
 
   return (
-    <ModalShell title="Puzzle Complete" onClose={onClose}>
+    <ModalShell title={`${gameTitle} Complete`} onClose={onClose}>
       <Hero>
         <TrophyBadge>
           <Trophy size={30} />
         </TrophyBadge>
         <Heading>Flawless Logic!</Heading>
         <Subtext>
-          You solved {label} ({puzzle.difficulty} · {puzzle.size}×{puzzle.size}).
+          You solved {gameTitle} {label} ({puzzle.difficulty} · {puzzle.size}×{puzzle.size}).
         </Subtext>
       </Hero>
 

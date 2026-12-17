@@ -86,7 +86,8 @@ const ProgressFill = styled.div`
   transition: width 0.35s ease;
 `;
 
-export default function StatsModal({ puzzles, solvedRecords, stats, onClose }) {
+export default function StatsModal({ gameType, puzzles, solvedRecords, stats, onClose }) {
+  const gameTitle = gameType === 'crowngrid' ? 'CrownGrid' : 'PathLink';
   const solvedEntries = Object.values(solvedRecords);
   const totalSolved = solvedEntries.length;
   const avgTime =
@@ -98,7 +99,7 @@ export default function StatsModal({ puzzles, solvedRecords, stats, onClose }) {
   const tiers = ['Easy', 'Medium', 'Hard', 'Expert'];
 
   return (
-    <ModalShell title="Your Statistics" onClose={onClose}>
+    <ModalShell title={`${gameTitle} Statistics`} onClose={onClose}>
       <SummaryGrid>
         <Card>
           <CardTop>

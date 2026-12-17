@@ -1,5 +1,7 @@
 # CrownGrid & PathLink — Daily Logic Puzzles
 
+**Live Demo:** https://drj-ydv.github.io/bluestock-daily-puzzle/
+
 A mobile-first, browser-based interactive puzzle suite inspired by **LinkedIn Daily Puzzles (Queens & Zip)**, built with **React.js** and **Styled Components** as the capstone project for the **Software Development Engineer (SDE) Internship at Bluestock Fintech** (under the guidance of **Mr. Yash Kale**, Project Manager).
 
 ---
